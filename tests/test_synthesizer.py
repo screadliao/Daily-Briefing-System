@@ -47,3 +47,84 @@ def test_local_cli_model_arguments(monkeypatch):
     assert synthesizer.call_local_cli("system", "prompt") == ("ok", "codex")
     assert calls[0][calls[0].index("--model") + 1] == "claude-test"
     assert calls[1][calls[1].index("-m") + 1] == "codex-test"
+
+
+def test_empty_model_sections_use_prompt_articles(monkeypatch, capsys):
+    import json
+    from src import synthesizer
+
+    articles = {
+        category: [
+            {"title": f"{category} {i}", "url": f"https://reddit.com/r/test/{category}{i}",
+             "source": "original", "published": "1 hour ago", "summary": f"Score: {i}; " + "x" * 400}
+            for i in range(10)
+        ]
+        for category in ("ai_tools", "social")
+    }
+    monkeypatch.setattr(synthesizer, "call_local_cli", lambda *_: (json.dumps({"sections": {"ai_tools": [], "social": []}}), "mock"))
+    result = synthesizer.synthesize(articles)
+    for category in articles:
+        entries = result["sections"][category]
+        assert len(entries) == 8
+        assert entries[0]["why_it_matters"] == ""
+        assert entries[0]["published"] == "1 hour ago"
+        assert len(entries[0]["summary"]) == 300
+    assert result["sections"]["social"][0]["title"] == "social 9"
+    assert "fallback filled" in capsys.readouterr().out
+
+
+def test_empty_without_articles_and_existing_grounded_entries(monkeypatch, capsys):
+    import json
+    from src import synthesizer
+
+    article = {"title": "Original", "url": "https://example.com/a", "summary": "Original summary"}
+    response = {"sections": {"ai_tools": [{"title": "Model", "url": article["url"]}], "social": []}}
+    monkeypatch.setattr(synthesizer, "call_local_cli", lambda *_: (json.dumps(response), "mock"))
+    result = synthesizer.synthesize({"ai_tools": [article], "social": []})
+    assert result["sections"]["ai_tools"][0]["title"] == "Model"
+    assert result["sections"]["social"] == []
+    output = capsys.readouterr().out
+    assert "ai_tools: prompt=1 grounded=1" in output
+    assert "social: prompt=0 grounded=0" in output
+    assert "fallback filled" not in output
+
+
+def test_score_sort_keeps_unscored_positions(monkeypatch):
+    import json
+    from src import synthesizer
+
+    articles = [
+        {"title": title, "url": f"https://reddit.com/r/test/{title}", "summary": summary}
+        for title, summary in [("low", "Score: 1"), ("unknown", "no score"), ("high", "Score: 50")]
+    ]
+    monkeypatch.setattr(synthesizer, "call_local_cli", lambda *_: (json.dumps({"sections": {"social": []}}), "mock"))
+    result = synthesizer.synthesize({"social": articles})
+    assert [entry["title"] for entry in result["sections"]["social"]] == ["high", "unknown", "low"]
+
+
+def test_failed_llm_preserves_overall_fallback(monkeypatch, capsys):
+    from src import synthesizer
+
+    def fail(*_):
+        raise RuntimeError("mock failure")
+
+    monkeypatch.setattr(synthesizer, "call_local_cli", fail)
+    monkeypatch.setattr(synthesizer.time, "sleep", lambda _: None)
+    result = synthesizer.synthesize({"social": [{"title": "Post", "url": "https://reddit.com/r/a/post"}]})
+    assert synthesizer._is_fallback(result)
+    assert isinstance(result["sections"]["social"][0], str)
+    assert "fallback filled" not in capsys.readouterr().out
+
+
+def test_grounding_drop_triggers_fallback_from_fetched_article(monkeypatch, capsys):
+    import json
+    from src import synthesizer
+
+    article = {"title": "Fetched", "url": "https://example.com/real", "summary": "Source text"}
+    response = {"sections": {"ai_tools": [{"title": "Invented", "url": "https://example.com/fake"}]}}
+    monkeypatch.setattr(synthesizer, "call_local_cli", lambda *_: (json.dumps(response), "mock"))
+    result = synthesizer.synthesize({"ai_tools": [article]})
+    assert result["sections"]["ai_tools"][0]["url"] == article["url"]
+    output = capsys.readouterr().out
+    assert "dropped 1 entries" in output
+    assert "ai_tools: prompt=1 grounded=0" in output

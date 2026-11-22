@@ -219,7 +219,39 @@ def synthesize(
                 raw_articles, brave_articles, retail_hospitality_articles,
                 pos_competitor_articles, market_intel_articles,
             )
-            return ground_briefing(briefing, known)
+            briefing = ground_briefing(briefing, known)
+            sections = briefing.get("sections") or {}
+            for category in SOURCES:
+                print(f"[synthesizer] {category}: prompt={len(raw_articles.get(category, [])[:20])} grounded={len(sections.get(category, []))}")
+            for category, articles in (("watchlist", brave_articles), ("retail_hospitality_ai", retail_hospitality_articles),
+                                       ("pos_kiosk_dynamics", pos_competitor_articles), ("retail_market_data", market_intel_articles)):
+                print(f"[synthesizer] {category}: prompt={len(articles or [])} grounded={len(briefing.get(category, []))}")
+            if not _is_fallback(briefing):
+                for category in ("ai_tools", "social"):
+                    articles = raw_articles.get(category, [])[:20]
+                    if not sections.get(category) and articles:
+                        selected = list(articles)
+                        if category == "social":
+                            positions = []
+                            scored = []
+                            for i, article in enumerate(selected):
+                                match = re.search(r"\bScore:\s*(-?\d+)", str(article.get("summary") or ""), re.IGNORECASE)
+                                if match and "reddit.com/" in str(article.get("url") or "").lower():
+                                    positions.append(i)
+                                    scored.append((int(match.group(1)), article))
+                            for i, (_, article) in zip(positions, sorted(scored, key=lambda item: item[0], reverse=True)):
+                                selected[i] = article
+                        sections[category] = [{
+                            "title": article.get("title") or "",
+                            "url": article.get("url") or "",
+                            "source": article.get("source") or source_from_url(article.get("url") or ""),
+                            "published": article.get("published") or "",
+                            "summary": str(article.get("summary") or "")[:SUMMARY_PROMPT_CHARS],
+                            "why_it_matters": "",
+                        } for article in selected[:8]]
+                        print(f"[synthesizer] {category}: fallback filled {len(sections[category])} entries")
+                briefing["sections"] = sections
+            return briefing
         except Exception as exc:  # pragma: no cover
             last_error = exc
             if raw_text:

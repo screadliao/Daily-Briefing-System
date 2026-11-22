@@ -47,6 +47,7 @@ class RawArticle:
 def fetch_all(
     sources: dict[str, dict[str, Any]] | None = None,
     client: httpx.Client | None = None,
+    source_status: dict | None = None,
 ) -> dict[str, list[dict[str, str]]]:
     sources = sources or SOURCES
     own_client = client is None
@@ -69,6 +70,15 @@ def fetch_all(
                 for feed_url in config.get("issue_pages", []):
                     future = executor.submit(fetch_issue_page, client, feed_url, category, MAX_ITEMS_PER_ISSUE_PAGE)
                     task_specs.append((category, "issue_page", future))
+
+            for category, config in sources.items():
+                if config.get("reddit_subreddits"):
+                    from src.reddit_alexandria import fetch_reddit
+                    articles, status = fetch_reddit(client, config["reddit_subreddits"], config.get("reddit_per_sub", 5))
+                    if source_status is not None:
+                        source_status[category] = {"reddit": status}
+                    future = executor.submit(lambda items: items, articles)
+                    task_specs.insert(0, (category, "reddit", future))
 
             for category, _task_type, future in task_specs:
                 if total >= MAX_TOTAL_ITEMS:

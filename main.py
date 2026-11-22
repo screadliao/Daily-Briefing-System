@@ -49,7 +49,8 @@ def main() -> int:
     if args.dry_run:
         os.environ["DRY_RUN"] = "true"
 
-    raw_articles = fetch_all()
+    source_status = {}
+    raw_articles = fetch_all(source_status=source_status)
     raw_articles = filter_articles(raw_articles, BLOCKLIST)
     brave_articles = search_watchlist(rotate_half(WATCHLIST))
     retail_hospitality_articles = search_watchlist_with_fallback(RETAIL_HOSPITALITY_WATCHLIST)
@@ -84,7 +85,7 @@ def main() -> int:
         market_intel_articles, seen_urls
     )
     raw_articles = {
-        category: limit_articles(articles, [category.replace("_", " ")])
+        category: limit_social_articles(articles) if category == "social" else limit_articles(articles, [category.replace("_", " ")])
         for category, articles in raw_articles.items()
     }
     brave_articles = limit_articles(brave_articles, WATCHLIST)
@@ -114,6 +115,7 @@ def main() -> int:
         "headline": briefing["headline"],
         "keywords": briefing["keywords"],
         "sections": build_sections_for_plain_text(briefing),
+        "source_status": source_status,
         "freshness_audit": {
             "generated_at": freshness_now.isoformat().replace("+00:00", "Z"),
             "categories": freshness_categories,
@@ -229,6 +231,23 @@ def limit_articles(articles: list[dict], keywords: list[str], limit: int = PROMP
         return hits, freshness
 
     return sorted(articles, key=score, reverse=True)[:limit]
+
+
+def limit_social_articles(articles: list[dict]) -> list[dict]:
+    """Select across sources in rounds so one subreddit cannot crowd out the rest."""
+    groups: dict[str, list[dict]] = {}
+    for article in limit_articles(articles, [], limit=len(articles)):
+        source = str(article.get("source") or "").lower()
+        groups.setdefault(source, []).append(article)
+    selected = []
+    while groups and len(selected) < 18:
+        for source in list(groups):
+            selected.append(groups[source].pop(0))
+            if not groups[source]:
+                del groups[source]
+            if len(selected) == 18:
+                break
+    return selected
 
 
 if __name__ == "__main__":

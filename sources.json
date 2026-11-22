@@ -58,33 +58,30 @@
   "ai_tools": {
     "label": "AI 應用實踐",
     "feeds": [
-      "https://www.aisnakeoil.com/feed",
+      "https://www.normaltech.ai/feed",
       "https://buttondown.com/ainews/rss",
       "https://tldr.tech/api/rss/ai",
-      "https://www.superhuman.ai/rss",
-      "https://bensbites.beehiiv.com/feed",
       "https://www.latent.space/feed",
       "https://www.youtube.com/feeds/videos.xml?channel_id=UCSHZKyawb77ixDdsGog4iWA"
     ],
     "scrape": []
   },
   "social": {
-    "label": "X / Reddit 熱議（科技 / 政治 / 世界）",
+    "label": "Reddit 熱議（科技 / 政治 / 世界）",
     "feeds": [
-      "https://trends24.in/rss/taiwan/",
-      "https://trends24.in/rss/united-states/",
       "https://tldr.tech/api/rss/tech",
-      "https://www.technologyreview.com/feed/",
-      "https://www.reddit.com/r/worldnews/top/.rss?t=day",
-      "https://www.reddit.com/r/geopolitics/top/.rss?t=day",
-      "https://www.reddit.com/r/news/top/.rss?t=day",
-      "https://www.reddit.com/r/technology/top/.rss?t=day",
-      "https://www.reddit.com/r/artificial/top/.rss?t=day",
-      "https://www.reddit.com/r/MachineLearning/top/.rss?t=day",
-      "https://www.reddit.com/r/LocalLLaMA/top/.rss?t=day",
-      "https://www.reddit.com/r/singularity/top/.rss?t=day"
+      "https://www.technologyreview.com/feed/"
     ],
-    "scrape": []
+    "scrape": [],
+    "reddit_subreddits": [
+      "worldnews",
+      "geopolitics",
+      "technology",
+      "artificial",
+      "MachineLearning",
+      "LocalLLaMA"
+    ],
+    "reddit_per_sub": 5
   },
   "pos_kiosk_dynamics": {
     "label": "硬體/競品動態來源",

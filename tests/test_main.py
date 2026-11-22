@@ -24,7 +24,11 @@ def test_main_filters_seen_urls_and_writes_state(monkeypatch, tmp_path, capsys) 
     ]
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("sys.argv", ["main.py", "--dry-run", "--save-html", "preview.html"])
-    monkeypatch.setattr("main.fetch_all", lambda: raw_articles)
+    def fetch_with_status(source_status):
+        source_status["social"] = {"reddit": {"status": "failed", "reason": "HTTP 429", "calls": 6}}
+        return raw_articles
+
+    monkeypatch.setattr("main.fetch_all", fetch_with_status)
     monkeypatch.setattr("main.utc_now", lambda: datetime(2026, 9, 15, 12, tzinfo=timezone.utc))
     monkeypatch.setattr("main.filter_articles", lambda articles, blocklist: articles)
     search_calls: list[list[str]] = []
@@ -75,7 +79,7 @@ def test_main_filters_seen_urls_and_writes_state(monkeypatch, tmp_path, capsys) 
         "金融市場\n\n"
         "AI 技術趨勢\n\n"
         "AI 應用實踐\n\n"
-        "X / Reddit 熱議（科技 / 政治 / 世界）\n\n"
+        "Reddit 熱議（科技 / 政治 / 世界）\n\n"
         "關鍵字：test"
     )
     latest_json = json.loads(Path("latest.json").read_text(encoding="utf-8"))
@@ -85,6 +89,7 @@ def test_main_filters_seen_urls_and_writes_state(monkeypatch, tmp_path, capsys) 
         "keywords": briefing["keywords"],
         "sections": build_sections_for_plain_text(briefing),
     }
+    assert latest_json["source_status"]["social"]["reddit"]["reason"] == "HTTP 429"
     audit = latest_json["freshness_audit"]
     assert audit["generated_at"].endswith("Z")
     assert audit["categories"]["geo"] == {
@@ -177,3 +182,14 @@ def test_limit_articles_prefers_keyword_matches_then_newer_articles() -> None:
         "AI AI new",
         "AI old",
     ]
+
+
+def test_social_limit_preserves_subreddit_diversity() -> None:
+    articles = [
+        {"title": f"{sub}-{i}", "source": f"reddit.com/r/{sub}", "published": "1 hour ago"}
+        for sub in range(6) for i in range(5)
+    ]
+    selected = main.limit_social_articles(articles)
+    assert len(selected) == 18
+    assert all(sum(item["source"] == f"reddit.com/r/{sub}" for item in selected) == 3 for sub in range(6))
+    assert len(main.limit_articles(articles, [])) == main.PROMPT_ARTICLE_LIMIT == 10
