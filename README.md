@@ -10,9 +10,11 @@ fetcher -> synthesizer -> formatter -> delivery
 
 ## Quick Start
 
+Use uv-managed CPython 3.13.13. Package versions in requirements.txt are minimums, so a rebuild may resolve newer dependencies.
+
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+uv venv --python 3.13.13 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
 cp .env.example .env
 .venv/bin/python main.py --dry-run --save-html preview.html
 ```
