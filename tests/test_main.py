@@ -79,7 +79,7 @@ def test_main_filters_seen_urls_and_writes_state(monkeypatch, tmp_path, capsys) 
         "金融市場\n\n"
         "AI 技術趨勢\n\n"
         "AI 應用實踐\n\n"
-        "Reddit 熱議（科技 / 政治 / 世界）\n\n"
+        "Reddit 熱議（科技 / 政治 / 世界）\n未取得可驗證的 Reddit 貼文：HTTP 429。\n\n"
         "關鍵字：test"
     )
     latest_json = json.loads(Path("latest.json").read_text(encoding="utf-8"))
@@ -124,7 +124,8 @@ def test_main_filters_seen_urls_and_writes_state(monkeypatch, tmp_path, capsys) 
     assert audit["categories"]["retail_hospitality"]["policy"] == {"max_age_hours": 336}
     assert audit["categories"]["pos_competitor"]["policy"] == {"max_age_hours": 720}
     assert audit["categories"]["market_intel"]["policy"] == {"max_age_hours": 2160}
-    assert all(set(section) == {"key", "label", "entries"} for section in latest_json["sections"])
+    assert all(set(section) == {"key", "label", "entries"} for section in latest_json["sections"] if section["key"] != "social")
+    assert next(section for section in latest_json["sections"] if section["key"] == "social")["notice"].endswith("HTTP 429。")
     assert any(section["entries"] == [] for section in latest_json["sections"])
 
     captured = capsys.readouterr()
@@ -193,3 +194,35 @@ def test_social_limit_preserves_subreddit_diversity() -> None:
     assert len(selected) == 18
     assert all(sum(item["source"] == f"reddit.com/r/{sub}" for item in selected) == 3 for sub in range(6))
     assert len(main.limit_articles(articles, [])) == main.PROMPT_ARTICLE_LIMIT == 10
+
+
+def test_social_rejects_x_category_pages_and_model_links() -> None:
+    valid = "https://www.reddit.com/r/tech/comments/abc/verified/"
+    payload = {"sections": {"social": [{"title": "Invented URL", "url": "https://www.reddit.com/r/tech/comments/fake/"}]}}
+    main.set_verified_reddit_section(payload, [
+        {"title": "Verified", "url": valid, "source": "reddit.com/r/tech"},
+        {"title": "Overly broad", "url": "https://reddit.com/r/tech/", "source": "reddit.com/r/tech"},
+        {"title": "X", "url": "https://x.com/a/status/1", "source": "reddit.com/r/tech"},
+        {"title": "Duplicate", "url": valid, "source": "reddit.com/r/tech"},
+    ], {"social": {"reddit": {"status": "partial", "reason": "Firecrawl 額度不足"}}})
+    assert [entry["url"] for entry in payload["sections"]["social"]] == [valid]
+    assert "僅列已驗證貼文" in payload["reddit_notice"]
+
+
+def test_verified_reddit_preserves_model_content():
+    url = 'https://www.reddit.com/r/tech/comments/abc/post/'
+    briefing = {'sections': {'social': [{'title': '中文標題', 'url': url.rstrip('/'), 'summary': '中文摘要', 'why_it_matters': '影響'}]}}
+    main.set_verified_reddit_section(briefing, [{'title': 'Original', 'url': url, 'source': 'reddit.com/r/tech', 'published': '2026-01-01', 'summary': 'Score: 4'}], {})
+    entry = briefing['sections']['social'][0]
+    assert (entry['title'], entry['summary'], entry['why_it_matters']) == ('中文標題', '中文摘要', '影響')
+    assert entry['url'] == url
+
+
+def test_reddit_only_verified_model_entries_and_score_order():
+    rows = [{"title": str(i), "url": f"https://www.reddit.com/r/tech/comments/{i}/post/", "source": "reddit.com/r/tech", "summary": f"Score: {i}"} for i in range(1, 11)]
+    entries = [{"title": f"中文{i}", "summary": "摘要", "why_it_matters": "影響", "url": row["url"]} for i, row in enumerate(rows)]
+    entries += [{"url": "https://x.com/a/status/1"}, {"url": "https://www.reddit.com/r/tech/"}, {"url": "https://www.reddit.com/r/tech/comments/fake/post/"}, {"url": "https://example.com/post"}]
+    briefing = {"sections": {"social": entries}}
+    main.set_verified_reddit_section(briefing, rows, {})
+    assert [e["url"] for e in briefing["sections"]["social"]] == [r["url"] for r in reversed(rows[2:])]
+    assert all(e["summary"] == "摘要" for e in briefing["sections"]["social"])

@@ -188,9 +188,10 @@
 
     <div class="sections-grid">
       {% for section in sections %}
-        {% if section.key != "watchlist" and section.entries %}
+        {% if section.key != "watchlist" and (section.entries or section.notice) %}
         <div class="section section--{{ section.key }}">
           <div class="section-title">{{ section.label }}</div>
+          {% if section.notice %}<p>{{ section.notice }}</p>{% endif %}
           {% for item in section.entries %}{{ render_entry(item) }}{% endfor %}
         </div>
         {% endif %}

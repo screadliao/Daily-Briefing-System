@@ -29,6 +29,8 @@ def render_plain_text(briefing: dict[str, Any]) -> str:
     lines = [f"{briefing['date']} | {briefing['headline']}", ""]
     for section in build_sections_for_plain_text(briefing):
         lines.append(section["label"])
+        if section.get("notice"):
+            lines.append(section["notice"])
         for entry in section["entries"]:
             lines.extend(format_entry_lines(entry))
         lines.append("")
@@ -89,6 +91,12 @@ def _build_sections(briefing: dict[str, Any]) -> list[dict[str, Any]]:
         for key, config in SOURCES.items()
         if key != "pos_kiosk_dynamics"
     ])
+
+    if briefing.get("reddit_notice"):
+        for section in sections:
+            if section["key"] == "social":
+                section["notice"] = briefing["reddit_notice"]
+                break
 
     return sections
 

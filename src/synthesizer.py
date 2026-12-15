@@ -219,7 +219,7 @@ def synthesize(
                 raw_articles, brave_articles, retail_hospitality_articles,
                 pos_competitor_articles, market_intel_articles,
             )
-            briefing = ground_briefing(briefing, known)
+            briefing = ground_briefing(briefing, known, collect_prompt_articles(raw_articles.get("social", [])))
             sections = briefing.get("sections") or {}
             for category in SOURCES:
                 print(f"[synthesizer] {category}: prompt={len(raw_articles.get(category, [])[:20])} grounded={len(sections.get(category, []))}")
@@ -232,15 +232,10 @@ def synthesize(
                     if not sections.get(category) and articles:
                         selected = list(articles)
                         if category == "social":
-                            positions = []
-                            scored = []
-                            for i, article in enumerate(selected):
+                            def social_score(article):
                                 match = re.search(r"\bScore:\s*(-?\d+)", str(article.get("summary") or ""), re.IGNORECASE)
-                                if match and "reddit.com/" in str(article.get("url") or "").lower():
-                                    positions.append(i)
-                                    scored.append((int(match.group(1)), article))
-                            for i, (_, article) in zip(positions, sorted(scored, key=lambda item: item[0], reverse=True)):
-                                selected[i] = article
+                                return int(match.group(1)) if match else float("-inf")
+                            selected.sort(key=social_score, reverse=True)
                         sections[category] = [{
                             "title": article.get("title") or "",
                             "url": article.get("url") or "",
@@ -319,7 +314,7 @@ def collect_prompt_articles(*groups: Any) -> dict[str, dict[str, str]]:
     return known
 
 
-def ground_briefing(briefing: dict[str, Any], known: dict[str, dict[str, str]]) -> dict[str, Any]:
+def ground_briefing(briefing: dict[str, Any], known: dict[str, dict[str, str]], social_known: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
     """Normalise entries to objects and drop any whose URL was not in the fetched articles.
 
     published is taken from the fetched article, never from the model, so an
@@ -327,11 +322,11 @@ def ground_briefing(briefing: dict[str, Any], known: dict[str, dict[str, str]]) 
     """
     dropped = 0
 
-    def ground(value: Any) -> list[dict[str, str]]:
+    def ground(value: Any, sources: dict[str, dict[str, str]] = known) -> list[dict[str, str]]:
         nonlocal dropped
         kept = []
         for entry in normalize_entries(value):
-            article = known.get(normalize_url(entry["url"])) if entry["url"] else None
+            article = sources.get(normalize_url(entry["url"])) if entry["url"] else None
             if article is None:
                 dropped += 1
                 continue
@@ -345,7 +340,7 @@ def ground_briefing(briefing: dict[str, Any], known: dict[str, dict[str, str]]) 
         briefing[key] = ground(briefing.get(key))
     sections = briefing.get("sections")
     if isinstance(sections, dict):
-        briefing["sections"] = {key: ground(value) for key, value in sections.items()}
+        briefing["sections"] = {key: ground(value, social_known if key == "social" and social_known is not None else known) for key, value in sections.items()}
     if dropped:
         print(f"[synthesizer] dropped {dropped} entries without a fetched-source URL")
     return briefing

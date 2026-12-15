@@ -1,6 +1,7 @@
 import json
 import os
 import unittest
+import tempfile
 from unittest.mock import Mock, patch
 from pathlib import Path
 from datetime import datetime, timezone
@@ -29,12 +30,12 @@ class RedditTests(unittest.TestCase):
         self.assertEqual(status, {"status": "ok", "calls": 1})
         self.assertEqual(articles[0].url, "https://www.reddit.com/r/technology/comments/a/test/")
         self.assertEqual(articles[0].source, "reddit.com/r/technology")
-        self.assertTrue(before <= datetime.fromisoformat(articles[0].published) <= after)
+        self.assertEqual(articles[0].published, "")
         self.assertEqual(articles[0].summary, "Score: 17712")
         options = client.post.call_args.kwargs["json"]["alexandria"]["options"]
         self.assertEqual(options["timeframe"], "day")
         self.assertEqual(options["max_items"], 5)
-        self.assertEqual(options["fields"], "title,url,permalink,score,num_comments,created_utc,created")
+        self.assertEqual(options["fields"], "title,url,permalink,score,num_comments,created_utc,createdUtc,created,numComments,selftext")
         client.post.assert_called_once()
 
     def test_list_response_with_timestamp_and_comments(self):
@@ -54,7 +55,7 @@ class RedditTests(unittest.TestCase):
         with patch.dict(os.environ, {"FIRECRAWL_API_KEY": "test"}):
             articles, status = fetch_reddit(client, ["a", "b"])
         self.assertEqual(articles, [])
-        self.assertEqual(status, {"status": "partial", "calls": 2})
+        self.assertEqual(status, {"status": "partial", "calls": 2, "reason": "連線或回應異常"})
         self.assertEqual(client.post.call_count, 2)
 
     def test_all_fail_records_status_in_fetch_all(self):
@@ -67,6 +68,35 @@ class RedditTests(unittest.TestCase):
         self.assertEqual(statuses["social"]["reddit"]["status"], "failed")
         self.assertTrue(statuses["social"]["reddit"]["reason"])
         self.assertEqual(client.post.call_count, 2)
+
+    def test_402_keeps_prior_rows_and_marks_retry(self):
+        client = Mock()
+        request = httpx.Request("POST", "https://api.firecrawl.dev/v2/scrape")
+        client.post.side_effect = [response([{"title":"A post","permalink":"/r/technology/comments/a/test/"}]),
+                                   httpx.Response(402, request=request), AssertionError("quota did not stop")]
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / "exhausted"
+            with patch.dict(os.environ, {"FIRECRAWL_API_KEY": "test", "BRIEFING_FIRECRAWL_QUOTA_FILE": str(marker)}):
+                articles, status = fetch_reddit(client, ["a", "b", "c"])
+                skipped, retry_status = fetch_reddit(client, ["a", "b", "c"])
+            self.assertTrue(marker.is_file())
+        self.assertEqual(client.post.call_count, 2)
+        self.assertEqual(len(articles), 1)
+        self.assertEqual(status["status"], "partial")
+        self.assertIn("402", status["reason"])
+        self.assertEqual(skipped, articles)
+        self.assertEqual(retry_status["status"], "partial")
+        self.assertEqual(retry_status["calls"], 0)
+
+    def test_quota_code_stops_batch_even_with_http_200(self):
+        client = Mock()
+        client.post.return_value.json.return_value = {"success": False, "code": "insufficient_credits"}
+        with patch.dict(os.environ, {"FIRECRAWL_API_KEY": "test"}):
+            rows, status = fetch_reddit(client, ["a", "b"])
+        client.post.assert_called_once()
+        self.assertEqual(rows, [])
+        self.assertEqual(status["status"], "failed")
+        self.assertIn("額度", status["reason"])
 
     def test_missing_key(self):
         client = Mock()
@@ -81,3 +111,12 @@ class RedditTests(unittest.TestCase):
         self.assertEqual(len(social["reddit_subreddits"]), 6)
         self.assertFalse(any("reddit.com" in x or "trends24" in x for x in social["feeds"]))
         self.assertFalse(any("superhuman.ai" in x or "bensbites" in x for x in SOURCES["ai_tools"]["feeds"]))
+
+
+def test_null_created_utc_uses_created_and_selftext():
+    client = Mock()
+    client.post.return_value = response([{"title": "A", "permalink": "/r/tech/comments/a/post/", "created_utc": None, "created": 1700000000, "selftext": "x" * 1200}])
+    with patch.dict(os.environ, {"FIRECRAWL_API_KEY": "test"}):
+        rows, _ = fetch_reddit(client, ["tech"])
+    assert rows[0].published == "2023-11-14T22:13:20+00:00"
+    assert rows[0].summary == "x" * 1000

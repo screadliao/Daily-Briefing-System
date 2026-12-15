@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from src.brave_search import search_watchlist
 from src.deduplicator import load_seen_urls, normalize_url, save_seen_urls
 from src.delivery import deliver
 from src.fetcher import fetch_all
+from src.reddit_alexandria import is_reddit_permalink
 from src.freshness import filter_fresh_articles_with_audit, parse_published, utc_now
 from src.formatter import build_sections_for_plain_text, render_plain_text, to_html_email
 from src.synthesizer import _is_fallback, synthesize
@@ -52,6 +54,12 @@ def main() -> int:
     source_status = {}
     raw_articles = fetch_all(source_status=source_status)
     raw_articles = filter_articles(raw_articles, BLOCKLIST)
+    if "social" in raw_articles:
+        raw_articles["social"] = [
+            article for article in raw_articles["social"]
+            if is_reddit_permalink(str(article.get("url") or ""))
+            and str(article.get("source") or "").startswith("reddit.com/r/")
+        ]
     brave_articles = search_watchlist(rotate_half(WATCHLIST))
     retail_hospitality_articles = search_watchlist_with_fallback(RETAIL_HOSPITALITY_WATCHLIST)
     pos_competitor_articles = search_watchlist_with_fallback(POS_COMPETITOR_WATCHLIST)
@@ -106,6 +114,9 @@ def main() -> int:
         print("[main] 偵測到 synthesize 降級 fallback（LLM 分析失敗），早報內容不完整。請檢查 API 與 PYTHONPATH 環境。", file=sys.stderr)
         return 1
 
+    # Use original provider rows for Reddit, not synthesized links or headlines.
+    # Do not fill a missing Reddit section with other social media.
+    set_verified_reddit_section(briefing, raw_articles.get("social", []), source_status)
     args.save_html.write_text(to_html_email(briefing), encoding="utf-8")
     args.save_html.parent.joinpath("latest.txt").write_text(
         render_plain_text(briefing), encoding="utf-8"
@@ -145,6 +156,42 @@ def main() -> int:
     results = deliver(briefing)
     print(f"Delivered via: {', '.join(results)}")
     return 0
+
+
+def set_verified_reddit_section(briefing: dict, articles: list[dict], source_status: dict) -> None:
+    status = source_status.get("social", {}).get("reddit", {})
+    raw = {}
+    for article in articles:
+        url = str(article.get("url") or "")
+        if is_reddit_permalink(url) and str(article.get("source") or "").startswith("reddit.com/r/"):
+            raw.setdefault(normalize_url(url), article)
+    seen = set()
+    verified = []
+    for entry in briefing.setdefault("sections", {}).get("social", []):
+        if not isinstance(entry, dict):
+            continue
+        url = str(entry.get("url") or "")
+        key = normalize_url(url)
+        article = raw.get(key)
+        if not is_reddit_permalink(url) or not article or key in seen:
+            continue
+        seen.add(key)
+        verified.append({**entry, **{field: article.get(field, "") for field in ("url", "source", "published")}})
+    def score(article):
+        match = re.search(r"\bScore:\s*(-?\d+)", str(article.get("summary") or ""), re.IGNORECASE)
+        return int(match.group(1)) if match else float("-inf")
+    if verified:
+        verified.sort(key=lambda entry: score(raw[normalize_url(entry["url"])]), reverse=True)
+    else:
+        verified = [{field: article.get(field, "") for field in ("title", "url", "source", "published", "summary")}
+                    for article in sorted(raw.values(), key=score, reverse=True)[:8]]
+    briefing["sections"]["social"] = verified[:8]
+    if status.get("status") in ("failed", "partial"):
+        label = "僅列已驗證貼文，其他來源未取得" if verified else "未取得可驗證的 Reddit 貼文"
+        reason = status.get("reason") or "來源未完整回應"
+        briefing["reddit_notice"] = f"{label}：{reason}。"
+    elif status and not verified:
+        briefing["reddit_notice"] = "本期沒有新的可驗證 Reddit 貼文。"
 
 
 def _filter_article_groups(

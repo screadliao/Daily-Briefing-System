@@ -99,7 +99,7 @@ def test_score_sort_keeps_unscored_positions(monkeypatch):
     ]
     monkeypatch.setattr(synthesizer, "call_local_cli", lambda *_: (json.dumps({"sections": {"social": []}}), "mock"))
     result = synthesizer.synthesize({"social": articles})
-    assert [entry["title"] for entry in result["sections"]["social"]] == ["high", "unknown", "low"]
+    assert [entry["title"] for entry in result["sections"]["social"]] == ["high", "low", "unknown"]
 
 
 def test_failed_llm_preserves_overall_fallback(monkeypatch, capsys):
@@ -128,3 +128,13 @@ def test_grounding_drop_triggers_fallback_from_fetched_article(monkeypatch, caps
     output = capsys.readouterr().out
     assert "dropped 1 entries" in output
     assert "ai_tools: prompt=1 grounded=0" in output
+
+
+def test_social_grounding_rejects_other_category_url(monkeypatch):
+    import json
+    from src import synthesizer
+    other = {"title": "Other", "url": "https://example.com/article"}
+    response = {"sections": {"social": [{"title": "Other", "url": other["url"]}]}}
+    monkeypatch.setattr(synthesizer, "call_local_cli", lambda *_: (json.dumps(response), "mock"))
+    result = synthesizer.synthesize({"geo": [other], "social": []})
+    assert result["sections"]["social"] == []

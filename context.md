@@ -22,7 +22,7 @@
 9. 若 prompt 中有「【零售市場研調數據 - 獨立版面】」區塊，彙整為 `retail_market_data`（零售市場研調數據 - 獨立版面，5–8 則）：聚焦 POS / Self-checkout / Kiosk / Retail Media 等領域的市場規模、成長率、CAGR、滲透率等研調機構（IHL、RBR、ABI Research、Gartner、MarketsandMarkets、Grand View Research 等）數據與報告重點，每則 summary 需帶出具體數字或研判，不重複 Rule 7、Rule 8 的定性趨勢/產品動態，無資料時輸出空陣列。
 
 10. EXCLUDE: 不要輸出安防產業動態、醫療影像，或舊的 `competitors` 版面；POS / Kiosk 競品僅可依 Rule 8 收錄，市場研調數據僅可依 Rule 9 收錄，且不得併入其他分類。
-11. 「X / Reddit 熱議」(social) 為**重點版面，至少 5–8 則**，聚焦科技 / 政治 / 世界討論熱點，每則 summary 含脈絡與簡短摘要，強化廣度與趨勢解讀。
+11. 「Reddit 熱議」(social) 為**重點版面，至少 5–8 則**，聚焦科技 / 政治 / 世界討論熱點，每則 summary 含脈絡與簡短摘要，強化廣度與趨勢解讀。僅使用已擷取的 Reddit 貼文；來源不足或社交區為空時，不得借用其他分類的非 Reddit 文章。
 ## 不想看到
 
 以下類型的內容請過濾，不要出現在日報中：

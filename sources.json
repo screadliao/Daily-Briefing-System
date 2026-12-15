@@ -68,10 +68,7 @@
   },
   "social": {
     "label": "Reddit 熱議（科技 / 政治 / 世界）",
-    "feeds": [
-      "https://tldr.tech/api/rss/tech",
-      "https://www.technologyreview.com/feed/"
-    ],
+    "feeds": [],
     "scrape": [],
     "reddit_subreddits": [
       "worldnews",
