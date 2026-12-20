@@ -1,5 +1,7 @@
 # P0 修復規劃：早報新聞重複 + 分析易降級 fallback
 
+> **[歷史文件／已退役（2026-08）]** 本檔為早期 P0 修復規劃的歷史紀錄。文中提及的 `gpt-5.6-terra`、`base_url`、`openai.OpenAI` API 呼叫方式與舊流程皆已退役；現行版本改用本機 `claude`／`codex` CLI 合成，請以 `README.md`、`main.py` 與 `src/synthesizer.py` 為準。
+
 > 規劃者：Claude Code（僅規劃，不寫程式碼）。實作交給 Codex。
 > 範圍嚴格限定下列 4 點，禁止動 `model="gpt-5.6-terra"`、`base_url`、核心 LLM 呼叫方式，不做 P1（rotate_half / section 合併 / embed 合併）。
 
