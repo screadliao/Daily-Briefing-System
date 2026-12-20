@@ -1,5 +1,7 @@
 # P1 優化規劃
 
+> **[歷史文件／已退役（2026-08）]** 本檔為早期 P1 優化規劃的歷史紀錄。文中提及的 `discord_send.py`（Discord embed 推播）與 `openai.OpenAI` API 呼叫方式皆已退役；現行流程請以 `README.md`、`main.py` 與 `src/synthesizer.py` 為準。
+
 > 前提：P0（URL 正規化去重、同輪動態 seen、extract_json 四層容錯、openai 依賴補齊）已完成並驗證。本規劃在此基礎上處理成本／品質／維護面的優化，**不涉及 model / base_url / openai.OpenAI 呼叫變更**，**不破壞 P0 修復**，**不為遷就改測試預期**（除非是行為本身就該同步調整的測試）。
 
 ---

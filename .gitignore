@@ -5,4 +5,5 @@ __pycache__/
 preview.html
 latest.txt
 latest.json
+latest.result.json
 _site/
