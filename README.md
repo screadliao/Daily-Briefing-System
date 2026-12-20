@@ -30,3 +30,4 @@ cp .env.example .env
 
 - Scheduled runs are executed locally (not via GitHub Actions).
 - `.github/workflows/briefing.yml` is **disabled (歷史／已停用)** because synthesis requires local `claude` / `codex` CLI runtimes rather than cloud API-key runners.
+- The `gh-pages` branch is no longer updated, so the `seen_urls` seed is frozen.
